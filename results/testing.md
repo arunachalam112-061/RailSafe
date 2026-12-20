@@ -3,6 +3,8 @@
 
 ## Testing Activities
 
+![RailSafe Testing](../images/railsafe-testing.png)
+
 ### 1. Vibration Sensor Testing
 Check MPU6050 acceleration readings.
 

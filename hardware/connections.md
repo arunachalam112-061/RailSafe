@@ -42,6 +42,8 @@ GPIO conflicts before powering the circuit.
 
 
 
-## Hardware Components – Prototype
+## RailSafe Hardware Prototype
 
-![RailSafe Hardware Components](../images/railsafe-hardware.jpg)
+![RailSafe Hardware Components](../images/railsafe-hardware.png)
+
+**Project:** AI-Powered Predictive Railway Track Health Monitoring System

@@ -1,13 +1,34 @@
 
-# Future Enhancements
+# RailSafe Testing
 
-1. Machine learning-based vibration analysis.
-2. Advanced abnormality classification.
-3. Cloud-based monitoring.
-4. Historical sensor data storage.
-5. Advanced Android monitoring dashboard.
-6. Improved GPS location tracking.
-7. Predictive maintenance analysis.
-8. Multi-node railway monitoring network.
-9. Improved sensor calibration.
-10. Advanced railway infrastructure monitoring.
+## Testing Activities
+
+### 1. Vibration Sensor Testing
+Check MPU6050 acceleration readings.
+
+### 2. Temperature Testing
+Verify DS18B20 temperature measurements.
+
+### 3. GPS Testing
+Check GPS coordinates and location information.
+
+### 4. LoRa Communication Testing
+Verify wireless transmission and reception.
+
+### 5. LCD Testing
+Check sensor data display.
+
+### 6. Alert Testing
+Verify buzzer and LED indications.
+
+## Results
+
+Actual experimental readings and
+observations will be added after
+prototype testing.
+
+## Conclusion
+
+The prototype provides an experimental
+platform for monitoring railway track
+vibration and temperature conditions.

@@ -1,0 +1,160 @@
+/*
+ RailSafe ESP8266 transmitter - educational prototype
+ Libraries: Adafruit MPU6050, Adafruit Unified Sensor, OneWire,
+ DallasTemperature, TinyGPSPlus, LoRa (Sandeep Mistry), LiquidCrystal_I2C.
+
+ Assumed NodeMCU wiring:
+ I2C SDA=D2, SCL=D1 (both MPU6050 + LCD)
+ MPU6050 #1 AD0=GND (0x68); #2 AD0=3V3 (0x69)
+ DS18B20 DATA=D0 (4.7k pull-up to 3.3V)
+ GPS TX -> ESP8266 RX/GPIO3 (hardware Serial; no Serial Monitor debug)
+ RA-02: CS=D8, SCK=D5, MISO=D6, MOSI=D7; RESET/DIO0 unused
+ Buzzer driver=D3; LED=D4 (series resistor)
+ Verify boot-strap pin levels, actual board pinout and module voltage.
+*/
+
+#include <Wire.h>
+#include <Adafruit_Sensor.h>
+#include <Adafruit_MPU6050.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <TinyGPSPlus.h>
+#include <SPI.h>
+#include <LoRa.h>
+#include <LiquidCrystal_I2C.h>
+#include <math.h>
+
+#define DS_PIN D0
+#define BUZZER_PIN D3
+#define LED_PIN D4
+#define LORA_CS D8
+#define LCD_ADDR 0x27
+#define LORA_FREQ 433E6
+
+const float TEMP_LIMIT_C = 45.0;       // demo threshold; calibrate
+const float VIB_LIMIT_G = 1.50;        // demo threshold; calibrate
+const unsigned long SAMPLE_MS = 1000;
+const unsigned long SEND_MS = 3000;
+
+Adafruit_MPU6050 mpu1, mpu2;
+OneWire oneWire(DS_PIN);
+DallasTemperature tempSensor(&oneWire);
+TinyGPSPlus gps;
+LiquidCrystal_I2C lcd(LCD_ADDR, 16, 2);
+
+bool mpu1OK=false, mpu2OK=false, loraOK=false;
+float tempC=NAN, vib1=NAN, vib2=NAN;
+double lat=0, lon=0;
+bool gpsOK=false, alertOn=false;
+unsigned long lastSample=0, lastSend=0, packetNo=0;
+
+float readAccelG(Adafruit_MPU6050 &m) {
+  sensors_event_t a,g,t;
+  m.getEvent(&a,&g,&t);
+  float x=a.acceleration.x/9.80665f;
+  float y=a.acceleration.y/9.80665f;
+  float z=a.acceleration.z/9.80665f;
+  // Magnitude includes gravity; use calibrated changes for vibration analysis.
+  return sqrtf(x*x+y*y+z*z);
+}
+
+void readGps() {
+  while (Serial.available()) gps.encode(Serial.read());
+  gpsOK = gps.location.isValid() && gps.location.age() < 5000;
+  if (gpsOK) { lat=gps.location.lat(); lon=gps.location.lng(); }
+}
+
+void sampleSensors() {
+  if (mpu1OK) vib1=readAccelG(mpu1);
+  if (mpu2OK) vib2=readAccelG(mpu2);
+
+  tempSensor.requestTemperatures();
+  float t=tempSensor.getTempCByIndex(0);
+  tempC=(t != DEVICE_DISCONNECTED_C && t > -55 && t < 125) ? t : NAN;
+  readGps();
+
+  alertOn = (!isnan(tempC) && tempC >= TEMP_LIMIT_C) ||
+            (!isnan(vib1) && vib1 >= VIB_LIMIT_G) ||
+            (!isnan(vib2) && vib2 >= VIB_LIMIT_G);
+  digitalWrite(BUZZER_PIN, alertOn ? HIGH : LOW);
+  digitalWrite(LED_PIN, alertOn ? HIGH : LOW);
+}
+
+void showLcd() {
+  lcd.clear();
+  lcd.setCursor(0,0);
+  lcd.print(alertOn ? "RailSafe ALERT!" : "RailSafe Track OK");
+  lcd.setCursor(0,1);
+  lcd.print("T:");
+  if (isnan(tempC)) lcd.print("--.-");
+  else lcd.print(tempC,1);
+  lcd.print("C V:");
+  if (isnan(vib1)) lcd.print("--");
+  else lcd.print(vib1,1);
+}
+
+void sendPacket() {
+  if (!loraOK) return;
+  String p = "ID=" + String(++packetNo);
+  p += ",T=" + (isnan(tempC) ? String("NA") : String(tempC,2));
+  p += ",V1=" + (isnan(vib1) ? String("NA") : String(vib1,3));
+  p += ",V2=" + (isnan(vib2) ? String("NA") : String(vib2,3));
+  p += ",LAT=" + (gpsOK ? String(lat,6) : String("NA"));
+  p += ",LON=" + (gpsOK ? String(lon,6) : String("NA"));
+  p += ",ALERT=" + String(alertOn ? 1 : 0);
+  LoRa.beginPacket();
+  LoRa.print(p);
+  LoRa.endPacket();
+}
+
+void setup() {
+  pinMode(BUZZER_PIN,OUTPUT);
+  pinMode(LED_PIN,OUTPUT);
+  digitalWrite(BUZZER_PIN,LOW);
+  digitalWrite(LED_PIN,LOW);
+
+  // GPS uses hardware UART RX. Do not print debug text to Serial.
+  Serial.begin(9600);
+  Wire.begin(D2,D1);
+  Wire.setClock(100000);
+
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0,0); lcd.print("RailSafe Starting");
+
+  mpu1OK=mpu1.begin(0x68,&Wire);
+  mpu2OK=mpu2.begin(0x69,&Wire);
+  if (mpu1OK) {
+    mpu1.setAccelerometerRange(MPU6050_RANGE_8_G);
+    mpu1.setFilterBandwidth(MPU6050_BAND_21_HZ);
+  }
+  if (mpu2OK) {
+    mpu2.setAccelerometerRange(MPU6050_RANGE_8_G);
+    mpu2.setFilterBandwidth(MPU6050_BAND_21_HZ);
+  }
+
+  tempSensor.begin();
+  LoRa.setPins(LORA_CS,-1,-1);
+  loraOK=LoRa.begin(LORA_FREQ);
+
+  lcd.clear();
+  lcd.setCursor(0,0); lcd.print("RailSafe Ready");
+  lcd.setCursor(0,1); lcd.print(loraOK ? "LoRa: OK" : "LoRa: ERROR");
+  delay(1200);
+}
+
+void loop() {
+  readGps();
+  unsigned long now=millis();
+
+  if (now-lastSample >= SAMPLE_MS) {
+    lastSample=now;
+    sampleSensors();
+    showLcd();
+  }
+  if (now-lastSend >= SEND_MS) {
+    lastSend=now;
+    sendPacket();
+  }
+  yield();
+}

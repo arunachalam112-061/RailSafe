@@ -1,1 +1,25 @@
+# Arduino temporary files
+*.elf
+*.hex
+*.bin
+*.map
 
+# IDE files
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+
+# Android build files
+.gradle/
+build/
+local.properties
+*.iml
+
+# Backup files
+*.bak
+*.old
